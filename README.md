@@ -115,3 +115,11 @@ Dla pewności: pauzy botów są konfigurowalne zmiennymi `KOP_BOT_DELAY_MS` (dom
 - **Dymki licytacji** przy graczach: „pas”, „zolo”, „kontra” itd.; znikają, gdy pierwsza karta trafi na stół.
 
 Zmienna `KOP_AUTO_NEXT_MS` ustawia, po ilu milisekundach następne rozdanie startuje samo (domyślnie 25000), żeby było czasu na przeczytanie podsumowania.
+
+## Klimat stołu i reakcje
+
+- Karty na stole leżą po stronie gracza, który je zagrał. Po lewie zwycięzca zgarnia je do swojej strony i dostaje „+punkty”.
+- Pod każdym graczem widać karty, które już zdobył w tym rozdaniu (odkryte). Po zakończeniu rozdania pokazują się karty z poprzedniego rozdania, aż do następnego.
+- Pasek reakcji nad stołem (👏 😂 😱 🔥 👀 🙈) wysyła emotkę do wszystkich przy stole. Jest limit: jedna reakcja co 1,2 s.
+- Dźwięki są syntezowane w przeglądarce (bez plików). Wyciszenie przycisku 🔊 zapisuje się w przeglądarce.
+- Na koniec ligi: fanfara i konfetti.

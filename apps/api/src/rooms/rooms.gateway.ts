@@ -11,6 +11,10 @@ import { BidAction, BotLevel, Seat } from '@kop/engine';
 import { RoomsService } from './rooms.service';
 import { Room } from './room.types';
 
+/** Quick reactions a player can send to the table. Anything else is rejected. */
+const EMOJI = ['👏', '😂', '😱', '🔥', '👀', '🙈'] as const;
+const EMOTE_COOLDOWN_MS = 1200;
+
 interface JoinBody {
   roomId: string;
   name: string;
@@ -27,6 +31,25 @@ export class RoomsGateway implements OnGatewayDisconnect {
   server!: Server;
 
   private readonly socketRoom = new Map<string, string>();
+  private readonly lastEmote = new Map<string, number>();
+
+  /** Broadcasts a quick reaction to everyone at the table (seated or watching). */
+  @SubscribeMessage('room:emote')
+  emote(@ConnectedSocket() client: Socket, @MessageBody() body: { emoji?: string }): void {
+    this.run(client, () => {
+      const roomId = this.socketRoom.get(client.id);
+      if (!roomId) return;
+      const room = this.rooms.get(roomId);
+      const emoji = EMOJI.find((e) => e === body?.emoji);
+      if (!emoji) return;
+      const now = Date.now();
+      if (now - (this.lastEmote.get(client.id) ?? 0) < EMOTE_COOLDOWN_MS) return;
+      this.lastEmote.set(client.id, now);
+      const seat = room.sockets.get(client.id) ?? null;
+      const payload = { seat, emoji, id: `${now}-${client.id}` };
+      for (const socketId of room.sockets.keys()) this.server.to(socketId).emit('room:emote', payload);
+    });
+  }
 
   constructor(private readonly rooms: RoomsService) {
     this.rooms.setOnChange((room) => this.broadcast(room));

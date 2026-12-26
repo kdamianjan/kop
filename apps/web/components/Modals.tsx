@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { RoomView, Seat, TrickView } from '@/lib/types';
 import { CardView } from './CardView';
 
@@ -109,6 +109,37 @@ export function HistoryModal({
         </div>
       )}
     </Modal>
+  );
+}
+
+/** Falling confetti for the end of the league. Purely decorative. */
+export function Confetti() {
+  const pieces = useMemo(
+    () =>
+      Array.from({ length: 80 }, (_, i) => ({
+        left: Math.random() * 100,
+        delay: Math.random() * 1.6,
+        dur: 2.6 + Math.random() * 2.2,
+        color: ['#e7b84f', '#c8362d', '#7fd49a', '#6fa8ff', '#fff4d6'][i % 5],
+        drift: (Math.random() - 0.5) * 120,
+      })),
+    [],
+  );
+  return (
+    <div className="confetti" aria-hidden="true">
+      {pieces.map((p, i) => (
+        <span
+          key={i}
+          style={{
+            left: `${p.left}%`,
+            background: p.color,
+            animationDelay: `${p.delay}s`,
+            animationDuration: `${p.dur}s`,
+            ['--drift' as string]: `${p.drift}px`,
+          }}
+        />
+      ))}
+    </div>
   );
 }
 

@@ -1,0 +1,82 @@
+'use client';
+
+/**
+ * Small synthesized sound effects (no audio files). Created lazily after a user gesture,
+ * because browsers block audio until the page has been clicked.
+ */
+const MUTE_KEY = 'kop-muted';
+let ctx: AudioContext | null = null;
+let muted = false;
+
+if (typeof window !== 'undefined') {
+  muted = localStorage.getItem(MUTE_KEY) === '1';
+}
+
+export function isMuted(): boolean {
+  return muted;
+}
+
+export function setMuted(value: boolean): void {
+  muted = value;
+  localStorage.setItem(MUTE_KEY, value ? '1' : '0');
+}
+
+function audio(): AudioContext | null {
+  if (muted || typeof window === 'undefined') return null;
+  if (!ctx) {
+    const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AC) return null;
+    ctx = new AC();
+  }
+  if (ctx.state === 'suspended') void ctx.resume();
+  return ctx;
+}
+
+function tone(freq: number, dur: number, type: OscillatorType, vol: number, when = 0): void {
+  const c = audio();
+  if (!c) return;
+  const t = c.currentTime + when;
+  const osc = c.createOscillator();
+  const gain = c.createGain();
+  osc.type = type;
+  osc.frequency.value = freq;
+  gain.gain.setValueAtTime(0.0001, t);
+  gain.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  osc.connect(gain).connect(c.destination);
+  osc.start(t);
+  osc.stop(t + dur + 0.05);
+}
+
+/** A short filtered noise burst, like a card slapped on felt. */
+function slap(dur: number, vol: number, freq: number, when = 0): void {
+  const c = audio();
+  if (!c) return;
+  const t = c.currentTime + when;
+  const buffer = c.createBuffer(1, Math.floor(c.sampleRate * dur), c.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+  const src = c.createBufferSource();
+  src.buffer = buffer;
+  const filter = c.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.value = freq;
+  const gain = c.createGain();
+  gain.gain.value = vol;
+  src.connect(filter).connect(gain).connect(c.destination);
+  src.start(t);
+}
+
+export const sfx = {
+  card: () => slap(0.09, 0.5, 2200),
+  deal: () => [0, 1, 2, 3].forEach((i) => slap(0.07, 0.35, 1500, i * 0.09)),
+  bid: () => tone(660, 0.35, 'sine', 0.18),
+  win: () => {
+    tone(523, 0.25, 'triangle', 0.2);
+    tone(784, 0.35, 'triangle', 0.2, 0.12);
+  },
+  fanfare: () => {
+    [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.45, 'triangle', 0.2, i * 0.14));
+  },
+  emote: () => tone(988, 0.18, 'sine', 0.12),
+};

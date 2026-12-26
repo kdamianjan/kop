@@ -2,7 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getSocket } from './socket';
+import { sfx } from './sound';
 import type { BidAction, BotLevel, RoomView, Seat } from './types';
+
+export interface Emote {
+  id: string;
+  seat: Seat | null;
+  emoji: string;
+}
 
 const NAME_KEY = 'kop-name';
 const tokenKey = (roomId: string) => `kop-token-${roomId}`;
@@ -17,6 +24,7 @@ export function useRoom(roomId: string) {
   const [error, setError] = useState<string | null>(null);
   const [name, setNameState] = useState<string | null>(null);
   const errorTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [emotes, setEmotes] = useState<Emote[]>([]);
 
   const doJoin = useCallback(
     (playerName: string) => {
@@ -42,6 +50,12 @@ export function useRoom(roomId: string) {
       if (errorTimer.current) clearTimeout(errorTimer.current);
       errorTimer.current = setTimeout(() => setError(null), 5000);
     };
+    const onEmote = (e: Emote) => {
+      setEmotes((list) => [...list.slice(-5), e]);
+      sfx.emote();
+      setTimeout(() => setEmotes((list) => list.filter((x) => x.id !== e.id)), 2800);
+    };
+    s.on('room:emote', onEmote);
     const onConnect = () => {
       const n = localStorage.getItem(NAME_KEY);
       if (n) doJoin(n);
@@ -57,6 +71,7 @@ export function useRoom(roomId: string) {
       s.off('room:state', onState);
       s.off('room:joined', onJoined);
       s.off('room:error', onError);
+      s.off('room:emote', onEmote);
       s.off('connect', onConnect);
     };
   }, [roomId, doJoin]);
@@ -79,6 +94,8 @@ export function useRoom(roomId: string) {
   return {
     view,
     seat,
+    emotes,
+    emote: (emoji: string) => emit('room:emote', { emoji }),
     name,
     error,
     join,

@@ -471,3 +471,142 @@ input:focus { outline: 2px solid var(--gold); outline-offset: 1px; }
 @media (prefers-reduced-motion: reduce) {
   .trick-card, .trick-card.sweep, .hand-card, .bubble, .modal, .modal-backdrop { animation: none !important; }
 }
+
+/* ===== Round 2: cards stay on their player's side, piles, floats, emotes, confetti ===== */
+.seat { position: relative; }
+.felt::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(ellipse at 50% 45%, rgba(255, 222, 150, 0.14), transparent 62%);
+  animation: lamp 6s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes lamp { 50% { opacity: 0.35; } }
+
+/* Each card rests on its player's side of the table. The fly-in and collect animations start and end there. */
+.trick-card,
+.trick-bottom, .trick-top, .trick-left, .trick-right {
+  transform: translate(var(--fx, 0px), var(--fy, 0px)) rotate(var(--rot, 0deg));
+}
+@keyframes fly-in {
+  from {
+    opacity: 0;
+    transform: translate(var(--sx), var(--sy)) rotate(0deg) scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: translate(var(--fx), var(--fy)) rotate(var(--rot, 0deg));
+  }
+}
+@keyframes collect {
+  to {
+    opacity: 0;
+    transform: translate(var(--wx), var(--wy)) rotate(var(--rot, 0deg)) scale(0.55);
+  }
+}
+.trick { height: 190px; }
+
+/* Cards a player has taken, face up, under their name. */
+.won-pile {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 160px;
+  min-height: 22px;
+  margin-top: 2px;
+}
+.won-card + .won-card { margin-left: -16px; }
+.card-xs { width: 30px; height: 44px; border-radius: 6px; }
+.card-xs .card-corner { font-size: 0.5rem; top: 2px; left: 3px; }
+.card-xs .card-center { font-size: 0.9rem; }
+.pile-pts { color: var(--muted); font-weight: 400; }
+
+/* "+punkty" when a player takes a trick */
+.pts-float {
+  position: absolute;
+  top: -6px;
+  right: -8px;
+  font-weight: 900;
+  color: var(--gold);
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+  animation: float-up 1.8s ease-out forwards;
+  pointer-events: none;
+}
+@keyframes float-up {
+  from { opacity: 0; transform: translateY(8px) scale(0.8); }
+  20% { opacity: 1; transform: translateY(0) scale(1.1); }
+  to { opacity: 0; transform: translateY(-26px) scale(1); }
+}
+.seat-winner { filter: drop-shadow(0 0 16px rgba(231, 184, 79, 0.85)); }
+.seat-winner .seat-name { color: var(--gold); }
+
+/* The face-down deck in the middle during bidding. */
+.deck { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+.deck .card { position: absolute; left: 0; top: 0; margin: -53px 0 0 -37px; }
+.deck .card:nth-child(2) { transform: translate(-3px, -3px); }
+.deck .card:nth-child(3) { transform: translate(-6px, -6px); }
+
+/* Reactions */
+.emote {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  font-size: 2rem;
+  transform: translateX(-50%);
+  animation: emote-rise 2.6s ease-out forwards;
+  pointer-events: none;
+  z-index: 3;
+}
+.emote-center {
+  position: relative;
+  font-size: 2.4rem;
+  animation: emote-rise-center 2.6s ease-out forwards;
+  pointer-events: none;
+}
+@keyframes emote-rise {
+  0% { opacity: 0; transform: translate(-50%, 10px) scale(0.5); }
+  15% { opacity: 1; transform: translate(-50%, 0) scale(1.2); }
+  80% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -30px) scale(1); }
+}
+@keyframes emote-rise-center {
+  0% { opacity: 0; transform: translateY(10px) scale(0.5); }
+  15% { opacity: 1; transform: translateY(0) scale(1.2); }
+  80% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-24px); }
+}
+.table-tools { display: flex; gap: 0.4rem; justify-content: center; flex-wrap: wrap; margin-bottom: 0.5rem; }
+.emoji-btn {
+  font-size: 1.25rem;
+  line-height: 1;
+  padding: 0.35rem 0.55rem;
+  border-radius: 12px;
+  border: 1px solid var(--panel-border);
+  background: rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+.emoji-btn:hover { transform: scale(1.15); }
+.emoji-btn:active { transform: scale(0.94); }
+
+/* Confetti at the end of the league */
+.confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 60; }
+.confetti span {
+  position: absolute;
+  top: -24px;
+  width: 10px;
+  height: 14px;
+  border-radius: 2px;
+  opacity: 0.95;
+  animation-name: confetti-fall;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+@keyframes confetti-fall {
+  to { transform: translate(var(--drift, 0px), 110vh) rotate(720deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .emote, .emote-center, .pts-float, .confetti span, .felt::after { animation: none !important; }
+}

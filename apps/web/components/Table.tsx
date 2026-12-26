@@ -1,21 +1,30 @@
 'use client';
 
 import { useLayoutEffect, useRef, useState } from 'react';
+import type { Emote } from '@/lib/useRoom';
 import type { RoomView, Seat, TrickView } from '@/lib/types';
 import { GAME_NAME } from '@/lib/types';
+import { sfx } from '@/lib/sound';
 import { CardBack, CardView } from './CardView';
 
 const POSITIONS = ['bottom', 'left', 'top', 'right'] as const;
 type Pos = (typeof POSITIONS)[number];
 
-/** Vector from the table centre to a player's side, in px. Used for the fly-in and collect animations. */
-const OFFSET: Record<Pos, [number, number]> = {
-  bottom: [0, 190],
-  left: [-250, 0],
-  top: [0, -170],
-  right: [250, 0],
+/** Where a player's cards land on the table (relative to the centre), in px. */
+const LANDING: Record<Pos, [number, number]> = {
+  bottom: [0, 52],
+  left: [-78, 0],
+  top: [0, -52],
+  right: [78, 0],
 };
-/** How long the last trick stays on the table before it is swept to its winner. */
+/** Where the cards start and end when a trick is taken: the player's own side of the table. */
+const FAR: Record<Pos, [number, number]> = {
+  bottom: [0, 190],
+  left: [-260, 0],
+  top: [0, -170],
+  right: [260, 0],
+};
+/** How long the finished trick stays visible before it is swept to its winner. */
 export const SWEEP_MS = 1800;
 const TILT = [-5, 4, -3, 6];
 
@@ -26,14 +35,26 @@ function positionOf(seat: number, you: Seat | null): Pos {
 }
 
 function trickStyle(seatPos: Pos, winnerPos: Pos | null, i: number): React.CSSProperties {
-  const [sx, sy] = OFFSET[seatPos];
-  const [wx, wy] = winnerPos ? OFFSET[winnerPos] : [0, 0];
+  const [sx, sy] = FAR[seatPos];
+  const [fx, fy] = LANDING[seatPos];
+  const [wx, wy] = winnerPos ? FAR[winnerPos] : [0, 0];
   return {
     ['--sx' as string]: `${sx}px`,
     ['--sy' as string]: `${sy}px`,
+    ['--fx' as string]: `${fx}px`,
+    ['--fy' as string]: `${fy}px`,
     ['--wx' as string]: `${wx}px`,
     ['--wy' as string]: `${wy}px`,
     ['--rot' as string]: `${TILT[i % TILT.length]}deg`,
+  };
+}
+
+/** Cards a player has taken in the given tricks (face up, in the order they were won). */
+function takenBy(tricks: TrickView[], seat: number): { cards: string[]; points: number } {
+  const won = tricks.filter((t) => t.winner === seat);
+  return {
+    cards: won.flatMap((t) => t.plays.map((p) => p.cardId)),
+    points: won.reduce((sum, t) => sum + t.points, 0),
   };
 }
 
@@ -41,10 +62,12 @@ export function Table({
   view,
   onPlay,
   onHistory,
+  emotes,
 }: {
   view: RoomView;
   onPlay: (cardId: string) => void;
   onHistory: (seat: Seat | null) => void;
+  emotes: Emote[];
 }) {
   const you = view.you;
   const playable = new Set(view.legalCards);
@@ -58,31 +81,45 @@ export function Table({
 
   // The last completed trick stays on the table for a moment, then slides to its winner.
   const [sweep, setSweep] = useState<TrickView | null>(null);
-  const seen = useRef(view.tricks.length);
+  const seenTricks = useRef(view.tricks.length);
   useLayoutEffect(() => {
     const count = view.tricks.length;
-    if (count < seen.current) {
-      // A new deal started: nothing to sweep.
-      seen.current = count;
+    if (count < seenTricks.current) {
+      seenTricks.current = count;
       setSweep(null);
       return;
     }
-    if (count > seen.current && count > 0) {
-      seen.current = count;
+    if (count > seenTricks.current && count > 0) {
+      seenTricks.current = count;
       setSweep(view.tricks[count - 1]);
       const id = setTimeout(() => setSweep(null), SWEEP_MS);
       return () => clearTimeout(id);
     }
-    seen.current = count;
+    seenTricks.current = count;
   }, [view.tricks]);
 
-  const shown = sweep
-    ? sweep.plays.map((p) => ({ seat: p.seat, cardId: p.cardId }))
-    : view.trick;
-  const sweepWinner = sweep ? positionOf(sweep.winner, you) : null;
+  // Sounds: a card on the table, a trick taken, a bid announced, a new deal dealt.
   const dealKey = `${view.round}.${view.dealIndex}`;
+  const played = view.tricks.length * 4 + view.trick.length;
+  const bidCount = view.notes.filter(Boolean).length;
+  const seenSounds = useRef({ played, tricks: view.tricks.length, bids: bidCount, deal: dealKey });
+  useLayoutEffect(() => {
+    const prev = seenSounds.current;
+    if (played > prev.played) sfx.card();
+    if (view.tricks.length > prev.tricks && view.tricks.length > 0) sfx.win();
+    if (bidCount > prev.bids) sfx.bid();
+    if (dealKey !== prev.deal && view.phase === 'bidding') sfx.deal();
+    seenSounds.current = { played, tricks: view.tricks.length, bids: bidCount, deal: dealKey };
+  }, [played, view.tricks.length, bidCount, dealKey, view.phase]);
+
+  const shown = sweep ? sweep.plays.map((p) => ({ seat: p.seat, cardId: p.cardId })) : view.trick;
+  const sweepWinnerPos = sweep ? positionOf(sweep.winner, you) : null;
   const trickNo = Math.min(view.tricks.length + 1, 4);
   const hasHistory = view.tricks.length > 0 || view.lastDeal !== null;
+
+  // Piles: the current deal while it runs, the previous deal once it is over.
+  const pileTricks = view.phase === 'between' ? (view.lastDeal?.tricks ?? []) : view.tricks;
+  const pileLabel = view.phase === 'between' ? 'w poprzednim rozdaniu' : 'w tym rozdaniu';
 
   return (
     <div className="table-wrap">
@@ -91,8 +128,13 @@ export function Table({
           const pos = positionOf(seat, you);
           const isTurn = view.turn === seat;
           const note = view.notes[seat];
+          const won = takenBy(pileTricks, seat);
+          const isSweepWinner = sweep !== null && sweep.winner === seat;
           return (
-            <div key={seat} className={`seat seat-${pos} ${isTurn ? 'seat-turn' : ''}`}>
+            <div
+              key={seat}
+              className={`seat seat-${pos} ${isTurn ? 'seat-turn' : ''} ${isSweepWinner ? 'seat-winner' : ''}`}
+            >
               <div className="seat-name">
                 {info?.name ?? `Miejsce ${seat + 1}`}
                 {you === seat && <span className="tag">Ty</span>}
@@ -105,15 +147,33 @@ export function Table({
                   {note}
                 </div>
               )}
+              {isSweepWinner && <span className="pts-float">+{sweep!.points}</span>}
+              {emotes
+                .filter((e) => e.seat === seat)
+                .map((e) => (
+                  <span key={e.id} className="emote">
+                    {e.emoji}
+                  </span>
+                ))}
               {view.phase !== 'lobby' && (
                 <button
                   type="button"
                   className="pile-btn"
                   onClick={() => onHistory(seat as Seat)}
-                  title="Zobacz lewy zebrane przez tego gracza"
+                  title={`Lewy zebrane przez tego gracza ${pileLabel}`}
                 >
-                  lewy: {view.tricksWon[seat] ?? 0}
+                  lewy: {view.phase === 'between' ? won.cards.length / 4 : view.tricksWon[seat] ?? 0}
+                  {won.cards.length > 0 && <span className="pile-pts"> · {won.points} pkt</span>}
                 </button>
+              )}
+              {won.cards.length > 0 && (
+                <div className="won-pile" aria-label={`Zdobyte karty ${pileLabel}: ${won.cards.length}`}>
+                  {won.cards.map((id, i) => (
+                    <span key={`${id}-${i}`} className="won-card" style={{ ['--k' as string]: i }}>
+                      <CardView id={id} size="xs" />
+                    </span>
+                  ))}
+                </div>
               )}
               {you !== seat && view.phase !== 'lobby' && (
                 <div className="backs" aria-label={`${view.handCounts[seat] ?? 0} kart`}>
@@ -138,26 +198,36 @@ export function Table({
               )}
             </div>
           )}
-          {view.phase === 'playing' && (
-            <div className="trick-counter">
-              lewa {trickNo} z 4
-            </div>
-          )}
+          {view.phase === 'playing' && <div className="trick-counter">lewa {trickNo} z 4</div>}
           <div className="trick" aria-live="polite">
+            {view.phase === 'bidding' && shown.length === 0 && (
+              <div className="deck" aria-hidden="true">
+                <CardBack size="md" />
+                <CardBack size="md" />
+                <CardBack size="md" />
+              </div>
+            )}
             {shown.map((p, i) => {
               const seatPos = positionOf(p.seat, you);
               const sweeping = sweep !== null;
               return (
                 <div
                   key={`${dealKey}-${sweeping ? 'sweep' : 'live'}-${p.cardId}`}
-                  className={`trick-card trick-${seatPos} ${sweeping ? `sweep sweep-to-${sweepWinner}` : ''}`}
-                  style={trickStyle(seatPos, sweepWinner, i)}
+                  className={`trick-card trick-${seatPos} ${sweeping ? `sweep sweep-to-${sweepWinnerPos}` : ''}`}
+                  style={trickStyle(seatPos, sweepWinnerPos, i)}
                 >
                   <CardView id={p.cardId} size="sm" />
                 </div>
               );
             })}
           </div>
+          {emotes
+            .filter((e) => e.seat === null)
+            .map((e) => (
+              <span key={e.id} className="emote emote-center">
+                {e.emoji}
+              </span>
+            ))}
           {hasHistory && (
             <button type="button" className="history-btn" onClick={() => onHistory(null)}>
               Historia rozdania
@@ -168,11 +238,7 @@ export function Table({
         {you !== null && view.phase !== 'lobby' && (
           <div className="hand" aria-label="Twoje karty">
             {view.hand.map((id, i) => (
-              <div
-                key={`${dealKey}-${id}`}
-                className="hand-card"
-                style={{ ['--i' as string]: `${i * 70}ms` }}
-              >
+              <div key={`${dealKey}-${id}`} className="hand-card" style={{ ['--i' as string]: `${i * 70}ms` }}>
                 <CardView
                   id={id}
                   selectable={playable.has(id) && !sweep}

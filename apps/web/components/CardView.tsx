@@ -20,7 +20,7 @@ export function CardView({
   selectable?: boolean;
   dimmed?: boolean;
   onClick?: () => void;
-  size?: 'sm' | 'md';
+  size?: 'xs' | 'sm' | 'md';
 }) {
   const rank = RANK[id[0]] ?? id[0];
   const suit = SUIT[id[1]];
@@ -50,6 +50,6 @@ export function CardView({
   );
 }
 
-export function CardBack({ size = 'sm' }: { size?: 'sm' | 'md' }) {
+export function CardBack({ size = 'sm' }: { size?: 'xs' | 'sm' | 'md' }) {
   return <span className={`card card-back card-${size}`} aria-hidden="true" />;
 }

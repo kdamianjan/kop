@@ -1,14 +1,15 @@
 'use client';
 
 import Link from 'next/link';
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { BiddingPanel } from '@/components/BiddingPanel';
 import { Guide } from '@/components/Guide';
 import { Lobby } from '@/components/Lobby';
 import { Scoreboard } from '@/components/Scoreboard';
 import { Table } from '@/components/Table';
-import { DealSummary, HistoryModal } from '@/components/Modals';
+import { Confetti, DealSummary, HistoryModal } from '@/components/Modals';
+import { isMuted, setMuted, sfx } from '@/lib/sound';
 import type { Seat } from '@/lib/types';
 import { useRoom } from '@/lib/useRoom';
 
@@ -34,6 +35,13 @@ function Room({ roomId }: { roomId: string }) {
   const [history, setHistory] = useState<{ seat: Seat | null; source: 'current' | 'last' } | null>(null);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [dismissedDeal, setDismissedDeal] = useState<string | null>(null);
+  const [muted, setMutedUi] = useState(false);
+  const [lastEmoteAt, setLastEmoteAt] = useState(0);
+  useEffect(() => setMutedUi(isMuted()), []);
+  const finished = room.view?.status === 'finished';
+  useEffect(() => {
+    if (finished) sfx.fanfare();
+  }, [finished]);
 
   if (!room.name) {
     return (
@@ -92,10 +100,40 @@ function Room({ roomId }: { roomId: string }) {
       {room.error && <p className="error toast">{room.error}</p>}
       <div className="room-main">
         <Guide view={view} />
+        <div className="table-tools" role="toolbar" aria-label="Reakcje przy stole">
+          {EMOJI.map((e) => (
+            <button
+              key={e}
+              type="button"
+              className="emoji-btn"
+              aria-label={`Reakcja ${e}`}
+              onClick={() => {
+                if (Date.now() - lastEmoteAt < 1200) return;
+                setLastEmoteAt(Date.now());
+                sfx.emote();
+                room.emote(e);
+              }}
+            >
+              {e}
+            </button>
+          ))}
+          <button
+            type="button"
+            className="emoji-btn"
+            aria-label={muted ? 'Włącz dźwięk' : 'Wycisz dźwięk'}
+            onClick={() => {
+              setMuted(!muted);
+              setMutedUi(!muted);
+            }}
+          >
+            {muted ? '🔇' : '🔊'}
+          </button>
+        </div>
         <Table
           view={view}
           onPlay={room.play}
           onHistory={(seat) => setHistory({ seat, source: view.phase === 'between' ? 'last' : 'current' })}
+          emotes={room.emotes}
         />
         <BiddingPanel view={view} onBid={room.bid} />
 
@@ -132,6 +170,7 @@ function Room({ roomId }: { roomId: string }) {
             }}
           />
         )}
+        {finished && <Confetti />}
         {view.status === 'finished' && (
           <div className="panel finished">
             <h2>Koniec gry</h2>
@@ -156,6 +195,8 @@ function Room({ roomId }: { roomId: string }) {
     </div>
   );
 }
+
+const EMOJI = ['👏', '😂', '😱', '🔥', '👀', '🙈'] as const;
 
 function indexOfMax(values: number[]): number {
   let best = 0;
