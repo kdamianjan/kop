@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getSocket } from './socket';
 import { sfx } from './sound';
+import { safeGet, safeSet } from './storage';
 import type { BidAction, BotLevel, RoomView, Seat } from './types';
 
 export interface Emote {
@@ -29,7 +30,7 @@ export function useRoom(roomId: string) {
   const doJoin = useCallback(
     (playerName: string) => {
       const s = getSocket();
-      const token = localStorage.getItem(tokenKey(roomId)) ?? undefined;
+      const token = safeGet(tokenKey(roomId)) ?? undefined;
       s.emit('room:join', { roomId, name: playerName, token });
     },
     [roomId],
@@ -37,12 +38,12 @@ export function useRoom(roomId: string) {
 
   useEffect(() => {
     const s = getSocket();
-    const stored = localStorage.getItem(NAME_KEY);
+    const stored = safeGet(NAME_KEY);
     setNameState(stored);
 
     const onState = (v: RoomView) => setView(v);
     const onJoined = (data: { roomId: string; seat: Seat | null; token: string | null }) => {
-      if (data.token) localStorage.setItem(tokenKey(roomId), data.token);
+      if (data.token) safeSet(tokenKey(roomId), data.token);
       setSeat(data.seat);
     };
     const onError = (data: { message: string }) => {
@@ -57,7 +58,7 @@ export function useRoom(roomId: string) {
     };
     s.on('room:emote', onEmote);
     const onConnect = () => {
-      const n = localStorage.getItem(NAME_KEY);
+      const n = safeGet(NAME_KEY);
       if (n) doJoin(n);
     };
 
@@ -80,7 +81,7 @@ export function useRoom(roomId: string) {
     (playerName: string) => {
       const clean = playerName.trim().slice(0, 20);
       if (!clean) return;
-      localStorage.setItem(NAME_KEY, clean);
+      safeSet(NAME_KEY, clean);
       setNameState(clean);
       doJoin(clean);
     },

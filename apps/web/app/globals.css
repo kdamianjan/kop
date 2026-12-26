@@ -639,3 +639,55 @@ input:focus { outline: 2px solid var(--gold); outline-offset: 1px; }
 }
 .trick-card { margin: -39px 0 0 -26px; }
 .deck .card { margin: -55px 0 0 -37px; }
+
+/* ===== Phones (<= 720px): compact table, hand pinned to the bottom so the cards are always visible ===== */
+@media (max-width: 720px) {
+  .room-game, .room-main { gap: 0.6rem; }
+  .guide { font-size: 0.85rem; padding: 0.5rem 0.7rem; }
+  .table-tools { margin-bottom: 0.25rem; gap: 0.3rem; }
+  .emoji-btn { font-size: 1.05rem; padding: 0.25rem 0.42rem; }
+
+  .felt {
+    overflow: visible;
+    min-height: 0;
+    max-height: none;
+    aspect-ratio: auto;
+    border-width: 8px;
+    border-radius: 26px;
+    padding: 0.4rem 0.4rem 0.2rem;
+    row-gap: 0.2rem;
+  }
+  .felt::before { inset: 10px; }
+  .seat { padding: 0.15rem; gap: 0.2rem; }
+  .seat-name { font-size: 0.85rem; }
+  .bubble { font-size: 0.7rem; padding: 0.15rem 0.45rem; }
+  .emote { font-size: 1.5rem; }
+  .pile-btn, .history-btn { font-size: 0.7rem; }
+  .center { gap: 0.3rem; }
+  .contract-banner { font-size: 0.85rem; padding: 0.3rem 0.7rem; }
+  .trick-counter { display: none; }
+  .trick { height: 150px; width: min(250px, 80%); }
+  .trick-bottom { transform: translate(var(--fx), var(--fy)) rotate(var(--rot, 0deg)); }
+
+  /* The hand: one row of overlapping cards, pinned to the bottom of the screen */
+  .hand {
+    position: sticky;
+    bottom: 6px;
+    z-index: 6;
+    flex-wrap: nowrap;
+    justify-content: center;
+    gap: 0;
+    padding: 0.5rem 0.4rem 0.35rem;
+    margin-top: 0.3rem;
+    border-radius: 16px;
+    background: linear-gradient(to top, rgba(8, 28, 18, 0.96) 70%, rgba(8, 28, 18, 0));
+  }
+  .hand-card + .hand-card { margin-left: -14px; }
+  .hand .card-md { width: 52px; height: 78px; }
+  .hand .card-selectable:hover { transform: translateY(-4px); }
+  .table-hint { font-size: 0.75rem; white-space: normal; max-width: 90vw; text-align: center; }
+}
+@media (max-width: 380px) {
+  .hand .card-md { width: 46px; height: 69px; }
+  .hand-card + .hand-card { margin-left: -12px; }
+}

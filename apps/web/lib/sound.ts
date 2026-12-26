@@ -1,5 +1,7 @@
 'use client';
 
+import { safeGet, safeSet } from './storage';
+
 /**
  * Small synthesized sound effects (no audio files). Created lazily after a user gesture,
  * because browsers block audio until the page has been clicked.
@@ -10,7 +12,7 @@ let muted = false;
 
 // Sound is off until the player turns it on (the 🔊 button at the table).
 if (typeof window !== 'undefined') {
-  muted = localStorage.getItem(MUTE_KEY) !== '0';
+  muted = safeGet(MUTE_KEY) !== '0';
 }
 
 export function isMuted(): boolean {
@@ -19,7 +21,7 @@ export function isMuted(): boolean {
 
 export function setMuted(value: boolean): void {
   muted = value;
-  localStorage.setItem(MUTE_KEY, value ? '1' : '0');
+  safeSet(MUTE_KEY, value ? '1' : '0');
 }
 
 function audio(): AudioContext | null {
@@ -27,9 +29,13 @@ function audio(): AudioContext | null {
   if (!ctx) {
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AC) return null;
-    ctx = new AC();
+    try {
+      ctx = new AC();
+    } catch {
+      return null;
+    }
   }
-  if (ctx.state === 'suspended') void ctx.resume();
+  if (ctx.state === 'suspended') void ctx.resume().catch(() => undefined);
   return ctx;
 }
 
