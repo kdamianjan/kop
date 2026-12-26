@@ -15,12 +15,34 @@ export type BidAction =
   | { type: 'declare'; kind: 'wesele' | 'zolo' | 'zoloDu' }
   | { type: 'double' };
 
+export interface TrickView {
+  winner: Seat;
+  points: number;
+  plays: { seat: Seat; cardId: string }[];
+}
+
+export interface RoomResult {
+  winner: 'A' | 'B';
+  sideA: Seat[];
+  sideB: Seat[];
+  boki: boolean;
+  category: string | null;
+  value: number;
+  pointsA: number;
+  pointsB: number;
+  deltas: number[];
+  /** Reasons for the result, written by the engine. */
+  explain: string[];
+}
+
 export interface RoomView {
   roomId: string;
   status: 'lobby' | 'playing' | 'finished';
   you: Seat | null;
   stake: number;
+  options: { revealPartners: boolean };
   seats: ({ name: string; connected: boolean; bot: BotLevel | null } | null)[];
+  notes: (string | null)[];
   dealer: Seat | null;
   round: number;
   dealIndex: number;
@@ -33,17 +55,18 @@ export interface RoomView {
   legalCards: string[];
   trick: { seat: Seat; cardId: string }[];
   tricksWon: number[];
-  lastResult: {
-    winner: 'A' | 'B';
-    sideA: Seat[];
-    sideB: Seat[];
-    boki: boolean;
-    category: string | null;
-    value: number;
-    pointsA: number;
-    pointsB: number;
-    deltas: number[];
+  tricks: TrickView[];
+  lastDeal: {
+    round: number;
+    dealIndex: number;
+    dealer: Seat;
+    kind: string;
+    level: number;
+    teams: Seat[];
+    tricks: TrickView[];
+    result: RoomResult;
   } | null;
+  lastResult: RoomResult | null;
   chips: number[];
   roundSmall: number[];
   totalSmall: number[];

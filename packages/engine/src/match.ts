@@ -4,11 +4,21 @@ import {
   DealState,
   Seat,
   BidAction,
+  CompletedTrick,
   bid,
   createDeal,
   next,
   play,
 } from './deal';
+
+export interface LastDeal {
+  round: number;
+  dealIndex: number;
+  dealer: Seat;
+  contract: NonNullable<DealState['contract']>;
+  tricks: CompletedTrick[];
+  result: DealResult;
+}
 
 export interface MatchState {
   stake: number; // chips per small point
@@ -22,6 +32,8 @@ export interface MatchState {
   totalBig: number[]; // big points (4-3-2-1) summed over rounds
   chips: number[];
   lastResult: DealResult | null;
+  /** The most recently finished deal, with its tricks, kept for the summary and history. */
+  lastDeal: LastDeal | null;
   status: 'playing' | 'finished';
 }
 
@@ -40,6 +52,7 @@ export function createMatch(stake: number = RULES.defaultStake, dealer: Seat = 0
     totalBig: zeros(),
     chips: [RULES.startChips, RULES.startChips, RULES.startChips, RULES.startChips],
     lastResult: null,
+    lastDeal: null,
     status: 'playing',
   };
 }
@@ -87,6 +100,9 @@ export function applyResult(m: MatchState, result: DealResult): MatchState {
     chips,
     roundDealsWon,
     lastResult: result,
+    lastDeal: m.deal?.contract
+      ? { round: m.round, dealIndex: m.dealIndex, dealer: m.dealer, contract: m.deal.contract, tricks: m.deal.tricks, result }
+      : m.lastDeal,
     deal: null,
   });
 }

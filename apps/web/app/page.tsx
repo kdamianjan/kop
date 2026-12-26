@@ -7,12 +7,13 @@ export default function HomePage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [code, setCode] = useState('');
+  const [revealPartners, setRevealPartners] = useState(false);
 
   const create = async () => {
     setBusy(true);
     setError(null);
     try {
-      const id = await createTable();
+      const id = await createTable(revealPartners);
       window.location.href = `/room/?id=${id}`;
     } catch {
       setError('Nie udało się utworzyć stołu. Sprawdź, czy serwer działa.');
@@ -34,6 +35,20 @@ export default function HomePage() {
           Czterech graczy, jeden stół i prosta zasada: zdobądź punkty, wygrywaj rozdania i zostań Królem
           Ligi. Zaproś przyjaciół linkiem.
         </p>
+        <label className="option-row">
+          <input
+            type="checkbox"
+            checked={revealPartners}
+            onChange={(e) => setRevealPartners(e.target.checked)}
+          />
+          <span>
+            <strong>Pokazuj, z kim gramy</strong>
+            <br />
+            <span className="muted small">
+              Wspólnicy ujawnią się przy stole, gdy karty na to pozwolą (np. dwie damy czarne). Domyślnie wyłączone.
+            </span>
+          </span>
+        </label>
         <div className="hero-actions">
           <button type="button" className="btn btn-gold btn-large" onClick={create} disabled={busy}>
             {busy ? 'Tworzę stół…' : 'Załóż stół'}

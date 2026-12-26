@@ -46,6 +46,13 @@ export interface Play {
   card: Card;
 }
 
+/** A finished trick. Public information: every player may review it later. */
+export interface CompletedTrick {
+  plays: Play[];
+  winner: Seat;
+  points: number;
+}
+
 export interface DealResult {
   kind: GameKind;
   level: number;
@@ -60,6 +67,8 @@ export interface DealResult {
   value: number;
   /** Small points per seat. Zero-sum for a deal. */
   deltas: number[];
+  /** Human-readable reasons for the result, in Polish, from the engine (the source of truth). */
+  explain: string[];
 }
 
 export interface DealState {
@@ -73,6 +82,8 @@ export interface DealState {
   tricksWon: number[];
   pointsWon: number[];
   completedTricks: number;
+  /** Every finished trick of this deal, in play order. */
+  tricks: CompletedTrick[];
   /** Ids of all cards played so far in this deal (public information). */
   playedIds: string[];
   result: DealResult | null;
@@ -123,6 +134,7 @@ export function createDealWithHands(dealer: Seat, hands: readonly (readonly stri
     tricksWon: [0, 0, 0, 0],
     pointsWon: [0, 0, 0, 0],
     completedTricks: 0,
+    tricks: [],
     playedIds: [],
     result: null,
   };
@@ -319,8 +331,10 @@ export function play(state: DealState, seat: Seat, cardId: string): DealState {
       winner = p.seat;
     }
   }
+  const trickPoints = s.trick.reduce((sum, p) => sum + cardPoints(p.card), 0);
   s.tricksWon[winner]++;
-  s.pointsWon[winner] += s.trick.reduce((sum, p) => sum + cardPoints(p.card), 0);
+  s.pointsWon[winner] += trickPoints;
+  s.tricks.push({ plays: s.trick.slice(), winner, points: trickPoints });
   s.trick = [];
   s.completedTricks++;
   s.turn = winner;
@@ -400,6 +414,8 @@ export function scoreDeal(state: DealState): DealResult {
     deltas[l] -= value;
   }
 
+  const explain = explainDeal({ kind: c.kind, level: c.level, category, winner, pointsA, pointsB, boki, value, tricksA, sideA, lastDoubler: c.lastDoubler, zoloDu: c.kind === 'zoloDu' });
+
   return {
     kind: c.kind,
     level: c.level,
@@ -413,5 +429,57 @@ export function scoreDeal(state: DealState): DealResult {
     boki,
     value,
     deltas,
+    explain,
   };
+}
+
+const LEVEL_WORD = ['bez kontry', 'kontra', 'rej', 'bok'];
+const KIND_WORD: Record<GameKind, string> = {
+  zwykla: 'zwykła gra',
+  wesele: 'wesele',
+  cicha: 'cicha',
+  zolo: 'zolo',
+  zoloDu: 'zolo du',
+};
+
+/** Builds the reasons for a result. Side A is the declaring side ("grający"), side B the opponents. */
+function explainDeal(x: {
+  kind: GameKind; level: number; category: Category | null; winner: Side; pointsA: number; pointsB: number;
+  boki: boolean; value: number; tricksA: number; sideA: Seat[]; lastDoubler: Seat | null; zoloDu: boolean;
+}): string[] {
+  const lines: string[] = [];
+  const lone = x.kind === 'cicha' || x.kind === 'zolo' || x.kind === 'zoloDu';
+  const playersWord = lone ? 'zolista' : 'grający';
+  const oppWord = lone ? 'pozostali' : 'przeciwnicy';
+  const winnerWord = x.winner === 'A' ? playersWord : oppWord;
+
+  lines.push(`Gra: ${KIND_WORD[x.kind]}, ${LEVEL_WORD[x.level]}.`);
+  if (x.zoloDu) {
+    lines.push(
+      x.tricksA === 4
+        ? 'Zolo du: zolista wziął wszystkie cztery lewy, więc wygrywa.'
+        : 'Zolo du: zolista nie wziął wszystkich lew, więc przegrywa.',
+    );
+  } else if (x.boki) {
+    lines.push(`Wynik ${x.pointsA}:${x.pointsB} to boki (52:52).`);
+    lines.push(
+      x.lastDoubler === null
+        ? 'Bez kontry przegrywa strona grająca.'
+        : `Przegrywa strona, która dała ostatnią kontrę, rej lub bok: ${x.winner === 'A' ? oppWord : playersWord}.`,
+    );
+  } else {
+    lines.push(`${playersWord[0].toUpperCase()}${playersWord.slice(1)} ${lone ? 'zebrał' : 'zebrali'} ${x.pointsA} pkt, ${oppWord} ${x.pointsB} pkt (razem 104).`);
+    lines.push(`Do wygranej potrzeba 53 pkt, więc wygrywa: ${winnerWord}.`);
+  }
+
+  if (x.category === 'bez-bitki') {
+    lines.push('Przegrani nie wzięli ani jednej lewy: bez bitki (mnożnik najwyższy).');
+  } else if (x.category === 'z-wyjsciem') {
+    lines.push('Przegrani mieli co najmniej 26 pkt: z wyjściem.');
+  } else if (x.category === 'bez-wyjscia') {
+    lines.push('Przegrani mieli mniej niż 26 pkt: bez wyjścia.');
+  }
+
+  lines.push(`Wartość rozliczenia: ${x.value} pkt małych za każdą parę ${lone ? 'zolisty z przeciwnikiem' : 'przegrany-wygrany'}.`);
+  return lines;
 }

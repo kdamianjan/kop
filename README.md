@@ -105,3 +105,13 @@ Zasady dla botów:
 - Testy (`npm test`) sprawdzają legalność, odporność na podgląd i to, że trudniejszy poziom wygrywa z łatwiejszym (na kilkuset rozdaniach, z uśrednieniem miejsc przy stole).
 
 Dla pewności: pauzy botów są konfigurowalne zmiennymi `KOP_BOT_DELAY_MS` (domyślnie 900 ms) i `KOP_AUTO_NEXT_MS` (domyślnie 6000 ms, czas do następnego rozdania).
+
+## Stół: podgląd lew, historia i podsumowanie
+
+- **Ostatnia karta lewy** zostaje na stole przez chwilę, potem zabiera ją zwycięzca. Dopiero po tym pojawiają się kolejne karty.
+- **Lewy gracza:** kliknij „lewy: N” przy graczu, żeby zobaczyć karty z lew, które wziął. „Historia rozdania” pokazuje wszystkie lewy.
+- **Podsumowanie rozdania** otwiera się po każdym rozdaniu: kto wygrał, punkty obu stron, lewy i uzasadnienie punktacji (np. czy wynik to boki, czy przegrani mieli co najmniej 26 pkt, jaki mnożnik). Można je też otworzyć z przycisku „Podsumowanie poprzedniego rozdania”.
+- **„Pokazuj, z kim gramy”** (opcja przy zakładaniu stołu, domyślnie wyłączona): gdy karty ujawnią wspólników (np. dwie damy czarne w zwykłej grze, walet przy weselu), nad stołem pojawia się drużyna. Po zakończeniu rozdania podsumowanie zawsze pokazuje drużyny.
+- **Dymki licytacji** przy graczach: „pas”, „zolo”, „kontra” itd.; znikają, gdy pierwsza karta trafi na stół.
+
+Zmienna `KOP_AUTO_NEXT_MS` ustawia, po ilu milisekundach następne rozdanie startuje samo (domyślnie 25000), żeby było czasu na przeczytanie podsumowania.

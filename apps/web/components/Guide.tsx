@@ -27,7 +27,7 @@ export function Guide({ view }: { view: RoomView }) {
       text = `Gra ${who(view.turn)}.`;
     }
   } else if (view.phase === 'between') {
-    text = 'Rozdanie zakończone. Kolejne rozdanie ruszy za chwilę (albo kliknij „Dalej”).';
+    text = 'Rozdanie zakończone. Zobacz podsumowanie: kto co wziął i dlaczego taki wynik. Dalej ruszy po chwili albo kliknij „Dalej”.';
     tone = 'action';
   } else {
     text = '';

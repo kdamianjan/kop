@@ -8,6 +8,8 @@ import { Guide } from '@/components/Guide';
 import { Lobby } from '@/components/Lobby';
 import { Scoreboard } from '@/components/Scoreboard';
 import { Table } from '@/components/Table';
+import { DealSummary, HistoryModal } from '@/components/Modals';
+import type { Seat } from '@/lib/types';
 import { useRoom } from '@/lib/useRoom';
 
 function RoomInner() {
@@ -29,6 +31,9 @@ function RoomInner() {
 function Room({ roomId }: { roomId: string }) {
   const room = useRoom(roomId);
   const [nameInput, setNameInput] = useState('');
+  const [history, setHistory] = useState<{ seat: Seat | null; source: 'current' | 'last' } | null>(null);
+  const [summaryOpen, setSummaryOpen] = useState(false);
+  const [dismissedDeal, setDismissedDeal] = useState<string | null>(null);
 
   if (!room.name) {
     return (
@@ -61,6 +66,10 @@ function Room({ roomId }: { roomId: string }) {
   }
 
   const view = room.view;
+  const lastDealKey = view.lastDeal ? `${view.lastDeal.round}.${view.lastDeal.dealIndex}` : null;
+  // The summary opens by itself after each deal, once per deal, and can be reopened from the button.
+  const autoSummary = view.phase === 'between' && lastDealKey !== null && lastDealKey !== dismissedDeal;
+  const showSummary = summaryOpen || autoSummary;
 
   if (view.status === 'lobby') {
     return (
@@ -83,13 +92,45 @@ function Room({ roomId }: { roomId: string }) {
       {room.error && <p className="error toast">{room.error}</p>}
       <div className="room-main">
         <Guide view={view} />
-        <Table view={view} onPlay={room.play} />
+        <Table
+          view={view}
+          onPlay={room.play}
+          onHistory={(seat) => setHistory({ seat, source: view.phase === 'between' ? 'last' : 'current' })}
+        />
         <BiddingPanel view={view} onBid={room.bid} />
 
         {view.phase === 'between' && view.status === 'playing' && (
           <button type="button" className="btn btn-gold btn-large" onClick={room.next}>
             Dalej
           </button>
+        )}
+        {view.lastDeal && !showSummary && (
+          <button type="button" className="btn btn-ghost" onClick={() => setSummaryOpen(true)}>
+            Podsumowanie poprzedniego rozdania
+          </button>
+        )}
+        {history && (
+          <HistoryModal
+            view={view}
+            source={history.source}
+            initialSeat={history.seat}
+            onClose={() => setHistory(null)}
+          />
+        )}
+        {showSummary && (
+          <DealSummary
+            view={view}
+            canNext={view.phase === 'between' && view.status === 'playing' && view.you !== null}
+            onNext={() => {
+              setDismissedDeal(lastDealKey);
+              setSummaryOpen(false);
+              room.next();
+            }}
+            onClose={() => {
+              setDismissedDeal(lastDealKey);
+              setSummaryOpen(false);
+            }}
+          />
         )}
         {view.status === 'finished' && (
           <div className="panel finished">

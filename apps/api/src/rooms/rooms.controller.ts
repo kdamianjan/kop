@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post } from '@nestjs/common';
 import { RoomsService } from './rooms.service';
 
 @Controller('api/rooms')
@@ -7,8 +7,8 @@ export class RoomsController {
 
   /** Creates an empty table and returns its id. Players join with a link: /room/?id=<id> */
   @Post()
-  create(): { id: string } {
-    return { id: this.rooms.create().id };
+  create(@Body() body: { revealPartners?: unknown } = {}): { id: string } {
+    return { id: this.rooms.create({ revealPartners: body?.revealPartners === true }).id };
   }
 
   @Get(':id')

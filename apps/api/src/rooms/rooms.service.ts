@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { randomBytes } from 'crypto';
 import {
   BidAction,
+  revealedTeams,
   BotLevel,
   BOT_LEVELS,
   BOT_NAMES,
@@ -20,13 +21,14 @@ import {
   leagueKing,
   startDeal,
 } from '@kop/engine';
-import { Room, RoomView } from './room.types';
+import { Room, RoomOptions, RoomResult, RoomView, TrickView } from './room.types';
+
 
 const ROOM_TTL_MS = 12 * 60 * 60 * 1000;
 /** Bots "think" for a moment so that humans can follow the table. */
 const BOT_DELAY_MS = Number(process.env.KOP_BOT_DELAY_MS ?? 900);
 /** After a deal, the next one starts by itself if nobody clicks "Dalej". */
-const AUTO_NEXT_MS = Number(process.env.KOP_AUTO_NEXT_MS ?? 6000);
+const AUTO_NEXT_MS = Number(process.env.KOP_AUTO_NEXT_MS ?? 25000);
 const ALL_CARD_IDS = fullDeck().map((c) => c.id);
 
 /** Cryptographically secure random in [0, 1). */
@@ -46,12 +48,14 @@ export class RoomsService {
     this.onChange = fn;
   }
 
-  create(): Room {
+  create(options: Partial<RoomOptions> = {}): Room {
     const id = randomBytes(5).toString('hex');
     const room: Room = {
       id,
       status: 'lobby',
+      options: { revealPartners: options.revealPartners === true },
       players: [null, null, null, null],
+      notes: [null, null, null, null],
       stake: 10,
       match: null,
       log: [],
@@ -152,6 +156,7 @@ export class RoomsService {
     if (room.players.some((p) => p === null)) throw new BadRequestException('Potrzeba czterech graczy (ludzi lub botów)');
     if (room.players.every((p) => p?.bot)) throw new BadRequestException('Przy stole musi siedzieć przynajmniej jeden człowiek');
     room.status = 'playing';
+    room.notes = [null, null, null, null];
     room.match = startDeal(createMatch(room.stake, 0), secureRng);
     this.log(room, 'Gra rozpoczęta. Pierwsze rozdanie.');
     this.done(room);
@@ -171,6 +176,7 @@ export class RoomsService {
     } else if (action.type === 'pass') {
       this.log(room, `${this.name(room, seat!)} pas.`);
     }
+    room.notes[seat!] = bidNote(action);
     this.afterDealUpdate(room);
     this.done(room);
   }
@@ -178,6 +184,7 @@ export class RoomsService {
   play(room: Room, seat: Seat | null, cardId: string): void {
     this.requireSeat(seat);
     const m = this.requireMatch(room);
+    if (m.deal && m.deal.playedIds.length === 0) room.notes = [null, null, null, null];
     room.match = applyPlay(m, seat!, cardId);
     this.afterDealUpdate(room);
     this.done(room);
@@ -200,6 +207,7 @@ export class RoomsService {
   private startNextDeal(room: Room): void {
     const m = this.requireMatch(room);
     if (room.status !== 'playing' || m.deal) throw new BadRequestException('Brak następnego rozdania do rozpoczęcia');
+    room.notes = [null, null, null, null];
     room.match = startDeal(m, secureRng);
     this.log(room, `Rozdanie ${m.dealIndex + 1} z 32.`);
     this.done(room);
@@ -268,22 +276,14 @@ export class RoomsService {
     const m = room.match;
     const d = m?.deal ?? null;
     const contract = d?.contract ?? null;
-    const played = d ? ALL_CARD_IDS.filter((id) => !d.hands.some((h) => h.some((c) => c.id === id))) : [];
 
-    let teams: Seat[] | null = null;
-    if (contract) {
-      if (contract.kind === 'zwykla') {
-        if (played.includes('QC') || played.includes('QS')) teams = contract.sideA;
-      } else if (contract.kind === 'wesele') {
-        if (contract.partnerCardId && played.includes(contract.partnerCardId)) teams = contract.sideA;
-      } else {
-        const revealed = !contract.hidden || (d?.completedTricks ?? 0) > 0 || (d?.trick.length ?? 0) > 0;
-        if (revealed) teams = contract.sideA;
-      }
-    }
-    const hiddenCicha = !!contract?.hidden && you !== contract.declarer && teams === null;
+    // Teams are shown during the deal only when the table asked for it and the cards have revealed them.
+    const publicTeams = d ? revealedTeams(d) : null;
+    const hiddenCicha = !!contract?.hidden && you !== contract.declarer && publicTeams === null;
+    const teams = room.options.revealPartners ? publicTeams : null;
 
     const lr: DealResult | null = m?.lastResult ?? null;
+    const last = m?.lastDeal ?? null;
     const phase: RoomView['phase'] =
       room.status === 'lobby' ? 'lobby'
       : room.status === 'finished' ? 'finished'
@@ -296,9 +296,11 @@ export class RoomsService {
       status: room.status,
       you,
       stake: room.stake,
+      options: { ...room.options },
       seats: room.players.map((p) =>
         p ? { name: p.name, connected: p.bot ? true : this.isConnected(room, p.seat), bot: p.bot ?? null } : null,
       ),
+      notes: room.notes.slice(),
       dealer: m?.dealer ?? null,
       round: m?.round ?? 0,
       dealIndex: m?.dealIndex ?? 0,
@@ -318,19 +320,20 @@ export class RoomsService {
       legalCards: you !== null && d ? legalCards(d, you).map((c) => c.id) : [],
       trick: d ? d.trick.map((p) => ({ seat: p.seat, cardId: p.card.id })) : [],
       tricksWon: d ? d.tricksWon : [0, 0, 0, 0],
-      lastResult: lr
+      tricks: d ? d.tricks.map(trickView) : [],
+      lastDeal: last
         ? {
-            winner: lr.winner,
-            sideA: lr.sideA,
-            sideB: lr.sideB,
-            boki: lr.boki,
-            category: lr.category,
-            value: lr.value,
-            pointsA: lr.pointsA,
-            pointsB: lr.pointsB,
-            deltas: lr.deltas,
+            round: last.round,
+            dealIndex: last.dealIndex,
+            dealer: last.dealer,
+            kind: last.contract.kind,
+            level: last.contract.level,
+            teams: last.result.sideA,
+            tricks: last.tricks.map(trickView),
+            result: resultView(last.result),
           }
         : null,
+      lastResult: lr ? resultView(lr) : null,
       chips: m?.chips ?? [],
       roundSmall: m?.roundSmall ?? [0, 0, 0, 0],
       totalSmall: m?.totalSmall ?? [0, 0, 0, 0],
@@ -387,4 +390,33 @@ export class RoomsService {
       if (now - room.lastActivity > ROOM_TTL_MS && room.sockets.size === 0) this.rooms.delete(id);
     }
   }
+}
+
+function trickView(t: { winner: Seat; points: number; plays: { seat: Seat; card: { id: string } }[] }): TrickView {
+  return {
+    winner: t.winner,
+    points: t.points,
+    plays: t.plays.map((p) => ({ seat: p.seat, cardId: p.card.id })),
+  };
+}
+
+function resultView(r: DealResult): RoomResult {
+  return {
+    winner: r.winner,
+    sideA: r.sideA,
+    sideB: r.sideB,
+    boki: r.boki,
+    category: r.category,
+    value: r.value,
+    pointsA: r.pointsA,
+    pointsB: r.pointsB,
+    deltas: r.deltas,
+    explain: r.explain,
+  };
+}
+
+function bidNote(action: BidAction): string {
+  if (action.type === 'pass') return 'pas';
+  if (action.type === 'double') return 'kontra / rej / bok';
+  return action.kind === 'zoloDu' ? 'zolo du' : action.kind;
 }

@@ -14,8 +14,12 @@ export function getSocket(): Socket {
   return socket;
 }
 
-export async function createTable(): Promise<string> {
-  const res = await fetch(`${API_URL ?? ''}/api/rooms`, { method: 'POST' });
+export async function createTable(revealPartners = false): Promise<string> {
+  const res = await fetch(`${API_URL ?? ''}/api/rooms`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ revealPartners }),
+  });
   if (!res.ok) throw new Error('Nie udało się utworzyć stołu');
   const data = (await res.json()) as { id: string };
   return data.id;
