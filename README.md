@@ -89,3 +89,19 @@ Regulamin nie podaje tych punktów albo podaje je niejednoznacznie:
 - Brak trwałego zapisu: po restarcie serwera stoły znikają.
 - Brak uwierzytelniania poza tokenem w przeglądarce. Każdy znający link może dołączyć, jeśli jest wolne miejsce.
 - Interfejs zweryfikowany buildem i typami, nie testem w przeglądarce.
+
+## Boty (gracze komputerowi)
+
+Przy stole można posadzić botów zamiast ludzi. Gra wymaga czterech graczy, a przynajmniej jeden musi być człowiekiem. Oznacza to, że możesz grać w 1, 2, 3 albo 4 osoby, uzupełniając resztę botami.
+
+Poziomy:
+- **Łatwy**: wybiera losowo spośród legalnych ruchów. Nie ma taktyki.
+- **Średni**: zgrywa sojusznika (dokłada mu punkty), bierze lewę tylko wtedy, gdy warto, zapowiada solo przy mocnej ręce, otwiera asem bez atutu.
+- **Trudny**: jak średni, ale w prowadzeniu zagrywa karty pewne (najwyższe jeszcze niezagrane) i ma wyższy próg dublowania przy własnej ręce. Zapowiedzi solo ma takie same jak średni.
+
+Zasady dla botów:
+- Bot wybiera tylko ruchy dozwolone przez zasady. Nie może zagrać nielegalnie.
+- Bot widzi własną rękę i publicznie znane informacje: zagrane karty, bieżącą lewę i drużyny, o ile są już odsłonięte. Nie zagląda w cudze karty.
+- Testy (`npm test`) sprawdzają legalność, odporność na podgląd i to, że trudniejszy poziom wygrywa z łatwiejszym (na kilkuset rozdaniach, z uśrednieniem miejsc przy stole).
+
+Dla pewności: pauzy botów są konfigurowalne zmiennymi `KOP_BOT_DELAY_MS` (domyślnie 900 ms) i `KOP_AUTO_NEXT_MS` (domyślnie 6000 ms, czas do następnego rozdania).

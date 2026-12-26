@@ -73,6 +73,8 @@ export interface DealState {
   tricksWon: number[];
   pointsWon: number[];
   completedTricks: number;
+  /** Ids of all cards played so far in this deal (public information). */
+  playedIds: string[];
   result: DealResult | null;
 }
 
@@ -121,6 +123,7 @@ export function createDealWithHands(dealer: Seat, hands: readonly (readonly stri
     tricksWon: [0, 0, 0, 0],
     pointsWon: [0, 0, 0, 0],
     completedTricks: 0,
+    playedIds: [],
     result: null,
   };
 }
@@ -297,6 +300,7 @@ export function play(state: DealState, seat: Seat, cardId: string): DealState {
 
   const s = clone(state);
   s.hands[seat] = s.hands[seat].filter((c) => c.id !== cardId);
+  s.playedIds.push(cardId);
   s.trick.push({ seat, card });
 
   if (s.trick.length < 4) {

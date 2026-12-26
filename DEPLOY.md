@@ -27,3 +27,18 @@ a gra ich wymaga. Render w planie Free działa jako zwykły serwer Node.js i obs
 ## Uruchomienie lokalne (alternatywa)
 
 `npm install && npm start` i wejście na `http://localhost:4000`.
+
+## Aktualizacja aplikacji na hostingu (Render)
+
+Render wdraża aplikację z repozytorium GitHub. Po każdej zmianie w repozytorium serwer buduje się sam.
+
+1. Otwórz repozytorium na GitHubie i wgraj zmienione pliki z nowego zipa (Add file → Upload files).
+   Jeśli wgrywasz cały folder, zaznacz opcję zastąpienia istniejących plików. Pliki `node_modules` nie wgrywaj.
+2. Wejdź na render.com → usługa `kop-online` → zakładka **Events** albo **Logs**. Zobaczysz nowy deploy
+   (status Live po 3–5 minutach).
+3. Jeśli deploy się nie uruchomił sam, kliknij **Manual Deploy → Deploy latest commit**.
+4. Odśwież stronę gry. Po wdrożeniu stoły są puste, bo serwer się zrestartował.
+
+**Uwaga:** każdy deploy restartuje serwer i kasuje rozgrywane stoły. Wdrażaj między partiami, nie w trakcie.
+
+Jeśli używasz gita lokalnie: `git add -A && git commit -m "opis zmian" && git push`.

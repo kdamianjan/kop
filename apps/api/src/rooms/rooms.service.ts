@@ -2,12 +2,17 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { randomBytes } from 'crypto';
 import {
   BidAction,
+  BotLevel,
+  BOT_LEVELS,
+  BOT_NAMES,
   DealResult,
   LEVEL_NAMES,
   Seat,
   applyBid,
   applyPenalty,
   applyPlay,
+  botBid,
+  botPlay,
   createMatch,
   fullDeck,
   legalBids,
@@ -18,6 +23,10 @@ import {
 import { Room, RoomView } from './room.types';
 
 const ROOM_TTL_MS = 12 * 60 * 60 * 1000;
+/** Bots "think" for a moment so that humans can follow the table. */
+const BOT_DELAY_MS = Number(process.env.KOP_BOT_DELAY_MS ?? 900);
+/** After a deal, the next one starts by itself if nobody clicks "Dalej". */
+const AUTO_NEXT_MS = Number(process.env.KOP_AUTO_NEXT_MS ?? 6000);
 const ALL_CARD_IDS = fullDeck().map((c) => c.id);
 
 /** Cryptographically secure random in [0, 1). */
@@ -26,9 +35,15 @@ const secureRng = (): number => randomBytes(4).readUInt32BE(0) / 4294967296;
 @Injectable()
 export class RoomsService {
   private readonly rooms = new Map<string, Room>();
+  private onChange: ((room: Room) => void) | null = null;
 
   constructor() {
     setInterval(() => this.sweep(), 10 * 60 * 1000).unref();
+  }
+
+  /** The gateway registers this to push fresh views to every connected player. */
+  setOnChange(fn: (room: Room) => void): void {
+    this.onChange = fn;
   }
 
   create(): Room {
@@ -63,6 +78,7 @@ export class RoomsService {
     const returning = token ? room.players.find((p) => p?.token === token) : undefined;
     if (returning) {
       room.sockets.set(socketId, returning.seat);
+      this.done(room);
       return { seat: returning.seat, token: returning.token };
     }
 
@@ -73,32 +89,72 @@ export class RoomsService {
         room.players[free] = player;
         room.sockets.set(socketId, player.seat);
         this.log(room, `${cleanName} dołącza do stołu (miejsce ${free + 1}).`);
+        this.done(room);
         return { seat: player.seat, token: player.token };
       }
     }
     room.sockets.set(socketId, null);
+    this.done(room);
     return { seat: null, token: null };
   }
 
   disconnect(room: Room, socketId: string): void {
     room.sockets.delete(socketId);
+    this.done(room);
+  }
+
+  /** Adds a computer player to an empty seat (lobby only). */
+  addBot(room: Room, by: Seat | null, seat: number, level: BotLevel): void {
+    this.requireSeat(by);
+    this.requireLobby(room);
+    if (!BOT_LEVELS.includes(level)) throw new BadRequestException('Nieznany poziom bota');
+    if (!Number.isInteger(seat) || seat < 0 || seat > 3) throw new BadRequestException('Złe miejsce');
+    if (room.players[seat]) throw new BadRequestException('Miejsce jest zajęte');
+    room.players[seat] = { seat: seat as Seat, name: BOT_NAMES[level], token: '', bot: level };
+    this.log(room, `${BOT_NAMES[level]} zajmuje miejsce ${seat + 1}.`);
+    this.done(room);
+  }
+
+  /** Fills every empty seat with a bot of the same level (lobby only). */
+  fillBots(room: Room, by: Seat | null, level: BotLevel): void {
+    this.requireSeat(by);
+    this.requireLobby(room);
+    if (!BOT_LEVELS.includes(level)) throw new BadRequestException('Nieznany poziom bota');
+    room.players.forEach((p, seat) => {
+      if (!p) room.players[seat] = { seat: seat as Seat, name: BOT_NAMES[level], token: '', bot: level };
+    });
+    this.log(room, `Puste miejsca zajmują boty (${BOT_NAMES[level]}).`);
+    this.done(room);
+  }
+
+  removeBot(room: Room, by: Seat | null, seat: number): void {
+    this.requireSeat(by);
+    this.requireLobby(room);
+    const p = room.players[seat];
+    if (!p?.bot) throw new BadRequestException('To nie jest bot');
+    room.players[seat] = null;
+    this.log(room, `Bot z miejsca ${seat + 1} odchodzi. Miejsce jest wolne.`);
+    this.done(room);
   }
 
   setStake(room: Room, seat: Seat | null, stake: number): void {
     this.requireSeat(seat);
-    if (room.status !== 'lobby') throw new BadRequestException('Stawkę można zmienić tylko przed startem');
+    this.requireLobby(room);
     if (!Number.isInteger(stake) || stake < 1 || stake > 100) throw new BadRequestException('Stawka 1-100');
     room.stake = stake;
     this.log(room, `Stawka: ${stake} żetonów za punkt.`);
+    this.done(room);
   }
 
   start(room: Room, seat: Seat | null): void {
     this.requireSeat(seat);
-    if (room.status !== 'lobby') throw new BadRequestException('Gra już trwa');
-    if (room.players.some((p) => p === null)) throw new BadRequestException('Potrzeba czterech graczy');
+    this.requireLobby(room);
+    if (room.players.some((p) => p === null)) throw new BadRequestException('Potrzeba czterech graczy (ludzi lub botów)');
+    if (room.players.every((p) => p?.bot)) throw new BadRequestException('Przy stole musi siedzieć przynajmniej jeden człowiek');
     room.status = 'playing';
     room.match = startDeal(createMatch(room.stake, 0), secureRng);
     this.log(room, 'Gra rozpoczęta. Pierwsze rozdanie.');
+    this.done(room);
   }
 
   bid(room: Room, seat: Seat | null, action: BidAction): void {
@@ -116,6 +172,7 @@ export class RoomsService {
       this.log(room, `${this.name(room, seat!)} pas.`);
     }
     this.afterDealUpdate(room);
+    this.done(room);
   }
 
   play(room: Room, seat: Seat | null, cardId: string): void {
@@ -123,14 +180,13 @@ export class RoomsService {
     const m = this.requireMatch(room);
     room.match = applyPlay(m, seat!, cardId);
     this.afterDealUpdate(room);
+    this.done(room);
   }
 
   nextDeal(room: Room, seat: Seat | null): void {
     this.requireSeat(seat);
-    const m = this.requireMatch(room);
-    if (room.status !== 'playing' || m.deal) throw new BadRequestException('Brak następnego rozdania do rozpoczęcia');
-    room.match = startDeal(m, secureRng);
-    this.log(room, `Rozdanie ${m.dealIndex + 1} z ${32}.`);
+    this.requireMatch(room);
+    this.startNextDeal(room);
   }
 
   penalty(room: Room, by: Seat | null, offender: Seat): void {
@@ -138,6 +194,73 @@ export class RoomsService {
     const m = this.requireMatch(room);
     room.match = applyPenalty(m, offender);
     this.log(room, `Kara dla ${this.name(room, offender)}: -15 pkt małych (zgłosił ${this.name(room, by!)}).`);
+    this.done(room);
+  }
+
+  private startNextDeal(room: Room): void {
+    const m = this.requireMatch(room);
+    if (room.status !== 'playing' || m.deal) throw new BadRequestException('Brak następnego rozdania do rozpoczęcia');
+    room.match = startDeal(m, secureRng);
+    this.log(room, `Rozdanie ${m.dealIndex + 1} z 32.`);
+    this.done(room);
+  }
+
+  /** Every mutation ends here: schedule bots and the auto-next timer, then push views. */
+  private done(room: Room): void {
+    this.schedule(room);
+    this.onChange?.(room);
+  }
+
+  private schedule(room: Room): void {
+    const m = room.match;
+    if (room.status !== 'playing' || !m) return;
+
+    if (m.deal && (m.deal.phase === 'bidding' || m.deal.phase === 'playing')) {
+      if (room.nextTimer) {
+        clearTimeout(room.nextTimer);
+        room.nextTimer = undefined;
+      }
+      const p = room.players[m.deal.turn];
+      if (p?.bot && !room.botTimer) {
+        room.botTimer = setTimeout(() => {
+          room.botTimer = undefined;
+          this.runBot(room);
+        }, BOT_DELAY_MS);
+      }
+      return;
+    }
+
+    // Between deals: the next one starts by itself after a short pause.
+    if (!m.deal && m.status !== 'finished' && !room.nextTimer) {
+      room.nextTimer = setTimeout(() => {
+        room.nextTimer = undefined;
+        if (room.status === 'playing' && room.match && !room.match.deal) {
+          this.startNextDeal(room);
+        }
+      }, AUTO_NEXT_MS);
+    }
+  }
+
+  /** Makes one move for the bot whose turn it is. Bots use only public information (see @kop/engine). */
+  private runBot(room: Room): void {
+    const m = room.match;
+    if (!m?.deal || room.status !== 'playing') return;
+    const seat = m.deal.turn;
+    const p = room.players[seat];
+    if (!p?.bot) return;
+    try {
+      if (m.deal.phase === 'bidding') {
+        this.bid(room, seat, botBid(m.deal, seat, p.bot));
+      } else if (m.deal.phase === 'playing') {
+        this.play(room, seat, botPlay(m.deal, seat, p.bot, secureRng));
+      }
+    } catch (err) {
+      // A bot must never break the table. Log and let the table continue with a safe pass or card.
+      console.error('Bot error', err);
+      const legal = m.deal.phase === 'bidding' ? legalBids(m.deal, seat) : null;
+      if (legal && legal.some((a) => a.type === 'pass')) this.bid(room, seat, { type: 'pass' });
+      else if (m.deal.phase === 'playing') this.play(room, seat, legalCards(m.deal, seat)[0].id);
+    }
   }
 
   /** Builds the view for one player. Hands of other players are not included. */
@@ -173,7 +296,9 @@ export class RoomsService {
       status: room.status,
       you,
       stake: room.stake,
-      seats: room.players.map((p) => (p ? { name: p.name, connected: this.isConnected(room, p.seat) } : null)),
+      seats: room.players.map((p) =>
+        p ? { name: p.name, connected: p.bot ? true : this.isConnected(room, p.seat), bot: p.bot ?? null } : null,
+      ),
       dealer: m?.dealer ?? null,
       round: m?.round ?? 0,
       dealIndex: m?.dealIndex ?? 0,
@@ -241,6 +366,10 @@ export class RoomsService {
   private log(room: Room, message: string): void {
     room.log.push(message);
     if (room.log.length > 200) room.log.splice(0, room.log.length - 200);
+  }
+
+  private requireLobby(room: Room): void {
+    if (room.status !== 'lobby') throw new BadRequestException('Ta zmiana jest możliwa tylko przed startem');
   }
 
   private requireSeat(seat: Seat | null): asserts seat is Seat {

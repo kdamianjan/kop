@@ -1,11 +1,14 @@
-import type { BidAction, DealResult, MatchState, Seat } from '@kop/engine';
+import type { BidAction, BotLevel, DealResult, MatchState, Seat } from '@kop/engine';
 
 export type RoomStatus = 'lobby' | 'playing' | 'finished';
 
 export interface Player {
   seat: Seat;
   name: string;
+  /** Empty for bots. */
   token: string;
+  /** Set for computer players. */
+  bot?: BotLevel;
 }
 
 export interface Room {
@@ -18,6 +21,8 @@ export interface Room {
   lastActivity: number;
   /** socketId -> seat (null for spectators) */
   sockets: Map<string, Seat | null>;
+  botTimer?: NodeJS.Timeout;
+  nextTimer?: NodeJS.Timeout;
 }
 
 /** What one connected player is allowed to see. Other hands are never sent. */
@@ -26,7 +31,7 @@ export interface RoomView {
   status: RoomStatus;
   you: Seat | null;
   stake: number;
-  seats: ({ name: string; connected: boolean } | null)[];
+  seats: ({ name: string; connected: boolean; bot: BotLevel | null } | null)[];
   dealer: Seat | null;
   round: number;
   dealIndex: number;

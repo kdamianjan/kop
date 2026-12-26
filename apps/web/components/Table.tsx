@@ -33,7 +33,8 @@ export function Table({ view, onPlay }: { view: RoomView; onPlay: (cardId: strin
                 {info?.name ?? `Miejsce ${seat + 1}`}
                 {you === seat && <span className="tag">Ty</span>}
                 {view.dealer === seat && <span className="tag tag-dealer" title="Rozdający">R</span>}
-                {info && !info.connected && <span className="tag tag-off">offline</span>}
+                {info?.bot && <span className="tag tag-bot" title="Komputer">bot</span>}
+                {info && !info.bot && !info.connected && <span className="tag tag-off">offline</span>}
               </div>
               <div className="seat-meta">
                 {view.phase !== 'lobby' && <span>lewy: {view.tricksWon[seat] ?? 0}</span>}

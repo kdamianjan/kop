@@ -7,7 +7,7 @@ import {
   WebSocketServer,
 } from '@nestjs/websockets';
 import type { Server, Socket } from 'socket.io';
-import { BidAction, Seat } from '@kop/engine';
+import { BidAction, BotLevel, Seat } from '@kop/engine';
 import { RoomsService } from './rooms.service';
 import { Room } from './room.types';
 
@@ -18,7 +18,7 @@ interface JoinBody {
 }
 
 /**
- * Realtime gateway. Every player receives their own view ("room:state").
+ * Realtime gateway. Every player receives their own view ("room:state") after each change.
  * Invalid actions are answered with "room:error" and never change the state.
  */
 @WebSocketGateway({ cors: { origin: true }, path: '/socket.io' })
@@ -26,9 +26,11 @@ export class RoomsGateway implements OnGatewayDisconnect {
   @WebSocketServer()
   server!: Server;
 
-  constructor(private readonly rooms: RoomsService) {}
+  private readonly socketRoom = new Map<string, string>();
 
-  private socketRoom = new Map<string, string>();
+  constructor(private readonly rooms: RoomsService) {
+    this.rooms.setOnChange((room) => this.broadcast(room));
+  }
 
   @SubscribeMessage('room:join')
   join(@ConnectedSocket() client: Socket, @MessageBody() body: JoinBody): void {
@@ -36,10 +38,9 @@ export class RoomsGateway implements OnGatewayDisconnect {
       const room = this.rooms.get(String(body?.roomId ?? ''));
       const previous = this.socketRoom.get(client.id);
       if (previous && previous !== room.id) this.leave(client, previous);
-      const res = this.rooms.join(room, client.id, String(body?.name ?? ''), body?.token);
       this.socketRoom.set(client.id, room.id);
+      const res = this.rooms.join(room, client.id, String(body?.name ?? ''), body?.token);
       client.emit('room:joined', { roomId: room.id, seat: res.seat, token: res.token });
-      this.broadcast(room);
     });
   }
 
@@ -51,6 +52,21 @@ export class RoomsGateway implements OnGatewayDisconnect {
   @SubscribeMessage('room:start')
   start(@ConnectedSocket() client: Socket): void {
     this.withRoom(client, (room, seat) => this.rooms.start(room, seat));
+  }
+
+  @SubscribeMessage('room:addBot')
+  addBot(@ConnectedSocket() client: Socket, @MessageBody() body: { seat: number; level: BotLevel }): void {
+    this.withRoom(client, (room, seat) => this.rooms.addBot(room, seat, Number(body?.seat), body?.level));
+  }
+
+  @SubscribeMessage('room:removeBot')
+  removeBot(@ConnectedSocket() client: Socket, @MessageBody() body: { seat: number }): void {
+    this.withRoom(client, (room, seat) => this.rooms.removeBot(room, seat, Number(body?.seat)));
+  }
+
+  @SubscribeMessage('room:fillBots')
+  fillBots(@ConnectedSocket() client: Socket, @MessageBody() body: { level: BotLevel }): void {
+    this.withRoom(client, (room, seat) => this.rooms.fillBots(room, seat, body?.level));
   }
 
   @SubscribeMessage('game:bid')
@@ -78,9 +94,7 @@ export class RoomsGateway implements OnGatewayDisconnect {
     this.socketRoom.delete(client.id);
     if (!roomId) return;
     try {
-      const room = this.rooms.get(roomId);
-      this.rooms.disconnect(room, client.id);
-      this.broadcast(room);
+      this.rooms.disconnect(this.rooms.get(roomId), client.id);
     } catch {
       // Room expired; nothing to do.
     }
@@ -93,7 +107,6 @@ export class RoomsGateway implements OnGatewayDisconnect {
       const room = this.rooms.get(roomId);
       const seat = room.sockets.get(client.id) ?? null;
       fn(room, seat);
-      this.broadcast(room);
     });
   }
 

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getSocket } from './socket';
-import type { BidAction, RoomView, Seat } from './types';
+import type { BidAction, BotLevel, RoomView, Seat } from './types';
 
 const NAME_KEY = 'kop-name';
 const tokenKey = (roomId: string) => `kop-token-${roomId}`;
@@ -88,5 +88,8 @@ export function useRoom(roomId: string) {
     play: (cardId: string) => emit('game:play', { cardId }),
     next: () => emit('game:next'),
     penalty: (offender: Seat) => emit('game:penalty', { offender }),
+    addBot: (seat: number, level: BotLevel) => emit('room:addBot', { seat, level }),
+    removeBot: (seat: number) => emit('room:removeBot', { seat }),
+    fillBots: (level: BotLevel) => emit('room:fillBots', { level }),
   };
 }

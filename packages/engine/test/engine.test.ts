@@ -242,6 +242,7 @@ describe('scoring', () => {
       tricksWon: [0, 0, 0, 0],
       pointsWon: [0, 0, 0, 0],
       completedTricks: 4,
+      playedIds: [],
       result: null,
       ...over,
     };

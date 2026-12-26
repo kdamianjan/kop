@@ -1,6 +1,13 @@
 /** Mirrors the view sent by apps/api (RoomView). Kept as plain types so the browser bundle stays small. */
 
 export type Seat = 0 | 1 | 2 | 3;
+export type BotLevel = 'easy' | 'medium' | 'hard';
+
+export const BOT_LABEL: Record<BotLevel, string> = {
+  easy: 'łatwy',
+  medium: 'średni',
+  hard: 'trudny',
+};
 export type GameKind = 'zwykla' | 'wesele' | 'cicha' | 'zolo' | 'zoloDu' | 'ukryta';
 
 export type BidAction =
@@ -13,7 +20,7 @@ export interface RoomView {
   status: 'lobby' | 'playing' | 'finished';
   you: Seat | null;
   stake: number;
-  seats: ({ name: string; connected: boolean } | null)[];
+  seats: ({ name: string; connected: boolean; bot: BotLevel | null } | null)[];
   dealer: Seat | null;
   round: number;
   dealIndex: number;

@@ -66,7 +66,14 @@ function Room({ roomId }: { roomId: string }) {
     return (
       <div className="room-lobby">
         {room.error && <p className="error toast">{room.error}</p>}
-        <Lobby view={view} onStart={room.start} onStake={room.setStake} />
+        <Lobby
+          view={view}
+          onStart={room.start}
+          onStake={room.setStake}
+          onAddBot={room.addBot}
+          onRemoveBot={room.removeBot}
+          onFillBots={room.fillBots}
+        />
       </div>
     );
   }
