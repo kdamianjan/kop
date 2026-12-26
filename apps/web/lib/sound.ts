@@ -8,8 +8,9 @@ const MUTE_KEY = 'kop-muted';
 let ctx: AudioContext | null = null;
 let muted = false;
 
+// Sound is off until the player turns it on (the 🔊 button at the table).
 if (typeof window !== 'undefined') {
-  muted = localStorage.getItem(MUTE_KEY) === '1';
+  muted = localStorage.getItem(MUTE_KEY) !== '0';
 }
 
 export function isMuted(): boolean {
@@ -67,16 +68,18 @@ function slap(dur: number, vol: number, freq: number, when = 0): void {
   src.start(t);
 }
 
+// Only a soft chime for a won trick and the fanfare at the end of the league. No clicks, no card sounds.
 export const sfx = {
-  card: () => slap(0.09, 0.5, 2200),
-  deal: () => [0, 1, 2, 3].forEach((i) => slap(0.07, 0.35, 1500, i * 0.09)),
-  bid: () => tone(660, 0.35, 'sine', 0.18),
+  card: () => undefined,
+  deal: () => undefined,
+  bid: () => undefined,
+  emote: () => undefined,
   win: () => {
-    tone(523, 0.25, 'triangle', 0.2);
-    tone(784, 0.35, 'triangle', 0.2, 0.12);
+    tone(523, 0.3, 'sine', 0.05);
+    tone(784, 0.4, 'sine', 0.05, 0.14);
   },
   fanfare: () => {
-    [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.45, 'triangle', 0.2, i * 0.14));
+    [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.5, 'sine', 0.06, i * 0.16));
   },
-  emote: () => tone(988, 0.18, 'sine', 0.12),
 };
+void slap;

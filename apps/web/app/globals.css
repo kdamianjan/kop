@@ -260,6 +260,22 @@ input:focus { outline: 2px solid var(--gold); outline-offset: 1px; }
   box-shadow: 0 6px 14px rgba(0, 0, 0, 0.38), inset 0 0 0 1px rgba(0, 0, 0, 0.06);
 }
 .card-selectable:hover { transform: translateY(-4px); }
+.card[aria-disabled='true'] { cursor: default; }
+.table-hint {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-bottom: 6px;
+  white-space: nowrap;
+  padding: 0.3rem 0.8rem;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.75);
+  color: var(--text);
+  font-size: 0.85rem;
+  border: 1px solid var(--panel-border);
+  pointer-events: none;
+}
 
 /* Trick cards start at the seat that played them and slide to the centre. */
 .trick-card {
@@ -610,3 +626,16 @@ input:focus { outline: 2px solid var(--gold); outline-offset: 1px; }
 @media (prefers-reduced-motion: reduce) {
   .emote, .emote-center, .pts-float, .confetti span, .felt::after { animation: none !important; }
 }
+.hand { position: relative; }
+
+/* ===== Traditional card proportions (2:3) for the vector faces ===== */
+.card-face { background: #fffdf7; overflow: hidden; }
+.card-face svg { display: block; }
+.card-md { width: 74px; height: 111px; }
+.card-sm { width: 52px; height: 78px; }
+.card-xs { width: 30px; height: 45px; border-radius: 5px; }
+@media (max-width: 720px) {
+  .card-md { width: 60px; height: 90px; }
+}
+.trick-card { margin: -39px 0 0 -26px; }
+.deck .card { margin: -55px 0 0 -37px; }

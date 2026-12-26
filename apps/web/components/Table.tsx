@@ -1,6 +1,6 @@
 'use client';
 
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Emote } from '@/lib/useRoom';
 import type { RoomView, Seat, TrickView } from '@/lib/types';
 import { GAME_NAME } from '@/lib/types';
@@ -80,23 +80,43 @@ export function Table({
       : '';
 
   // The last completed trick stays on the table for a moment, then slides to its winner.
+  // Keyed on the count only: the view object is replaced on every update, which must not cancel the timer.
   const [sweep, setSweep] = useState<TrickView | null>(null);
   const seenTricks = useRef(view.tricks.length);
+  const sweepTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const tricksCount = view.tricks.length;
   useLayoutEffect(() => {
-    const count = view.tricks.length;
-    if (count < seenTricks.current) {
-      seenTricks.current = count;
+    if (tricksCount < seenTricks.current) {
+      seenTricks.current = tricksCount;
       setSweep(null);
       return;
     }
-    if (count > seenTricks.current && count > 0) {
-      seenTricks.current = count;
-      setSweep(view.tricks[count - 1]);
-      const id = setTimeout(() => setSweep(null), SWEEP_MS);
-      return () => clearTimeout(id);
+    if (tricksCount > seenTricks.current && tricksCount > 0) {
+      setSweep(view.tricks[tricksCount - 1]);
+      clearTimeout(sweepTimer.current);
+      sweepTimer.current = setTimeout(() => setSweep(null), SWEEP_MS);
     }
-    seenTricks.current = count;
-  }, [view.tricks]);
+    seenTricks.current = tricksCount;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tricksCount]);
+  useEffect(() => () => clearTimeout(sweepTimer.current), []);
+
+  // Clicking a card that cannot be played explains why, instead of doing nothing.
+  const [hint, setHint] = useState<string | null>(null);
+  useEffect(() => {
+    if (!hint) return;
+    const id = setTimeout(() => setHint(null), 2600);
+    return () => clearTimeout(id);
+  }, [hint]);
+  const onCardClick = (id: string) => {
+    if (playable.has(id)) {
+      onPlay(id);
+      return;
+    }
+    if (view.phase !== 'playing') setHint('Teraz nie ma gry kartą.');
+    else if (view.turn !== you) setHint('Czekaj na swoją kolej.');
+    else setHint('Tej karty nie zagrasz teraz. Musisz dołożyć do koloru, jeśli możesz.');
+  };
 
   // Sounds: a card on the table, a trick taken, a bid announced, a new deal dealt.
   const dealKey = `${view.round}.${view.dealIndex}`;
@@ -237,13 +257,18 @@ export function Table({
 
         {you !== null && view.phase !== 'lobby' && (
           <div className="hand" aria-label="Twoje karty">
+            {hint && (
+              <div className="table-hint" role="status">
+                {hint}
+              </div>
+            )}
             {view.hand.map((id, i) => (
               <div key={`${dealKey}-${id}`} className="hand-card" style={{ ['--i' as string]: `${i * 70}ms` }}>
                 <CardView
                   id={id}
-                  selectable={playable.has(id) && !sweep}
+                  selectable={playable.has(id)}
                   dimmed={view.phase === 'playing' && !playable.has(id)}
-                  onClick={() => onPlay(id)}
+                  onClick={() => onCardClick(id)}
                 />
               </div>
             ))}
