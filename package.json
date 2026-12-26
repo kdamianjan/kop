@@ -1,0 +1,20 @@
+{
+  "name": "kop-online",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Kop (Wielkopolska Liga Kopa Sportowego) online: NestJS + Next.js",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "test": "npm test -w @kop/engine",
+    "typecheck": "npm run typecheck -w @kop/engine && npm run typecheck -w @kop/api && npm run typecheck -w @kop/web",
+    "build": "npm run build -w @kop/web",
+    "start": "npm run build && npm start -w @kop/api",
+    "dev:api": "npm run dev -w @kop/api",
+    "dev:web": "npm run dev -w @kop/web",
+    "start:server": "npm start -w @kop/api",
+    "build:all": "npm run build"
+  }
+}

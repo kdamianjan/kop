@@ -1,0 +1,58 @@
+/** Mirrors the view sent by apps/api (RoomView). Kept as plain types so the browser bundle stays small. */
+
+export type Seat = 0 | 1 | 2 | 3;
+export type GameKind = 'zwykla' | 'wesele' | 'cicha' | 'zolo' | 'zoloDu' | 'ukryta';
+
+export type BidAction =
+  | { type: 'pass' }
+  | { type: 'declare'; kind: 'wesele' | 'zolo' | 'zoloDu' }
+  | { type: 'double' };
+
+export interface RoomView {
+  roomId: string;
+  status: 'lobby' | 'playing' | 'finished';
+  you: Seat | null;
+  stake: number;
+  seats: ({ name: string; connected: boolean } | null)[];
+  dealer: Seat | null;
+  round: number;
+  dealIndex: number;
+  phase: 'lobby' | 'bidding' | 'playing' | 'finished' | 'between';
+  turn: Seat | null;
+  contract: { kind: GameKind; level: number; declarer: Seat | null; teams: Seat[] | null } | null;
+  hand: string[];
+  handCounts: number[];
+  legalBids: BidAction[];
+  legalCards: string[];
+  trick: { seat: Seat; cardId: string }[];
+  tricksWon: number[];
+  lastResult: {
+    winner: 'A' | 'B';
+    sideA: Seat[];
+    sideB: Seat[];
+    boki: boolean;
+    category: string | null;
+    value: number;
+    pointsA: number;
+    pointsB: number;
+    deltas: number[];
+  } | null;
+  chips: number[];
+  roundSmall: number[];
+  totalSmall: number[];
+  totalBig: number[];
+  log: string[];
+}
+
+export const SEAT_LABEL = ['Miejsce 1', 'Miejsce 2', 'Miejsce 3', 'Miejsce 4'] as const;
+
+export const GAME_NAME: Record<GameKind, string> = {
+  zwykla: 'Zwykła gra',
+  wesele: 'Wesele',
+  cicha: 'Cicha',
+  zolo: 'Zolo',
+  zoloDu: 'Zolo Du',
+  ukryta: 'Ukryta (cicha)',
+};
+
+export const LEVEL_NAME = ['bez kontry', 'kontra', 'rej', 'bok'] as const;

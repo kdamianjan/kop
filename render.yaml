@@ -1,0 +1,13 @@
+# Render Blueprint: jeden darmowy serwer Web Service (Node.js) z WebSocket.
+services:
+  - type: web
+    name: kop-online
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm install && npm run build
+    startCommand: npm run start:server
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
