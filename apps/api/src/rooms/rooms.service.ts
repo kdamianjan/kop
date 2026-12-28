@@ -54,6 +54,8 @@ export class RoomsService {
       id,
       status: 'lobby',
       options: { revealPartners: options.revealPartners === true },
+      chat: [],
+      chatLast: new Map(),
       players: [null, null, null, null],
       notes: [null, null, null, null],
       stake: 10,
@@ -76,14 +78,23 @@ export class RoomsService {
 
   /** Seats a player (new or returning with token). Late joiners and extra guests become spectators. */
   join(room: Room, socketId: string, name: string, token?: string): { seat: Seat | null; token: string | null } {
-    const cleanName = name.trim().slice(0, 20);
-    if (cleanName.length < 1) throw new BadRequestException('Podaj imię');
+    const cleanName = normalizeName(name);
 
-    const returning = token ? room.players.find((p) => p?.token === token) : undefined;
+    // Coming back to the same seat: same browser (token) and the same name typed again.
+    const returning = token
+      ? room.players.find((p) => p?.token === token && sameName(p.name, cleanName))
+      : undefined;
     if (returning) {
       room.sockets.set(socketId, returning.seat);
       this.done(room);
       return { seat: returning.seat, token: returning.token };
+    }
+
+    validateName(cleanName);
+    if (room.players.some((p) => p && !p.bot && sameName(p.name, cleanName))) {
+      throw new BadRequestException(
+        'Przy tym stole ktoś już ma takie imię. Wybierz inne (albo wejdź z tej samej przeglądarki, którą użyłeś wcześniej).',
+      );
     }
 
     if (room.status === 'lobby') {
@@ -100,6 +111,25 @@ export class RoomsService {
     room.sockets.set(socketId, null);
     this.done(room);
     return { seat: null, token: null };
+  }
+
+  /** Table chat, for seated players only. Nothing is stored outside the room's memory. */
+  chat(room: Room, seat: Seat | null, text: string): void {
+    if (seat === null) throw new BadRequestException('Czat jest dla graczy przy stole.');
+    const clean = text.replace(/\s+/g, ' ').trim().slice(0, 200);
+    if (!clean) return;
+    const now = Date.now();
+    if (now - (room.chatLast.get(seat) ?? 0) < 800) throw new BadRequestException('Za szybko. Chwilę poczekaj.');
+    room.chatLast.set(seat, now);
+    room.chat.push({
+      id: `${now}-${seat}-${Math.random().toString(36).slice(2, 7)}`,
+      seat,
+      name: this.name(room, seat),
+      text: clean,
+      at: now,
+    });
+    if (room.chat.length > 100) room.chat.splice(0, room.chat.length - 100);
+    this.done(room);
   }
 
   disconnect(room: Room, socketId: string): void {
@@ -334,6 +364,7 @@ export class RoomsService {
           }
         : null,
       lastResult: lr ? resultView(lr) : null,
+      chat: room.chat.slice(),
       chips: m?.chips ?? [],
       roundSmall: m?.roundSmall ?? [0, 0, 0, 0],
       totalSmall: m?.totalSmall ?? [0, 0, 0, 0],
@@ -352,6 +383,9 @@ export class RoomsService {
     }
     if (m.status === 'finished' && room.status !== 'finished') {
       room.status = 'finished';
+      // Chat belongs to the league that is being played; it is gone once the league is over.
+      room.chat = [];
+      room.chatLast.clear();
       const king = leagueKing(m);
       this.log(room, `Koniec gry. Król Ligi: ${this.name(room, king)}.`);
     }
@@ -419,4 +453,22 @@ function bidNote(action: BidAction): string {
   if (action.type === 'pass') return 'pas';
   if (action.type === 'double') return 'kontra / rej / bok';
   return action.kind === 'zoloDu' ? 'zolo du' : action.kind;
+}
+
+/** Trims and collapses spaces; the same person is recognised by this normalised name. */
+function normalizeName(name: string): string {
+  return String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, 20);
+}
+
+function sameName(a: string, b: string): boolean {
+  return normalizeName(a).toLowerCase() === normalizeName(b).toLowerCase();
+}
+
+/** Names are shown to everyone at the table, so keep them readable and avoid the names of the computer players. */
+function validateName(name: string): void {
+  if (name.length < 2) throw new BadRequestException('Imię musi mieć co najmniej 2 znaki.');
+  if (!/^[\p{L}\p{N} .'_-]+$/u.test(name)) {
+    throw new BadRequestException('Imię może zawierać tylko litery, cyfry, spacje i znaki . \' _ -');
+  }
+  if (/^bot\b/i.test(name)) throw new BadRequestException('Imię „Bot” jest zarezerwowane dla komputera.');
 }

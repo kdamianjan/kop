@@ -16,10 +16,21 @@ export interface RoomOptions {
   revealPartners: boolean;
 }
 
+/** One line of table chat. Kept only in memory and removed when the league ends. */
+export interface ChatMessage {
+  id: string;
+  seat: Seat;
+  name: string;
+  text: string;
+  at: number;
+}
+
 export interface Room {
   id: string;
   status: RoomStatus;
   options: RoomOptions;
+  chat: ChatMessage[];
+  chatLast: Map<Seat, number>;
   players: (Player | null)[];
   stake: number;
   /** Short bidding notes next to each seat ("pas", "zolo", ...). Cleared when the first card is played. */
@@ -92,6 +103,7 @@ export interface RoomView {
     result: RoomResult;
   } | null;
   lastResult: RoomResult | null;
+  chat: ChatMessage[];
   chips: number[];
   roundSmall: number[];
   totalSmall: number[];

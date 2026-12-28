@@ -15,6 +15,14 @@ export type BidAction =
   | { type: 'declare'; kind: 'wesele' | 'zolo' | 'zoloDu' }
   | { type: 'double' };
 
+export interface ChatMessage {
+  id: string;
+  seat: Seat;
+  name: string;
+  text: string;
+  at: number;
+}
+
 export interface TrickView {
   winner: Seat;
   points: number;
@@ -43,6 +51,7 @@ export interface RoomView {
   options: { revealPartners: boolean };
   seats: ({ name: string; connected: boolean; bot: BotLevel | null } | null)[];
   notes: (string | null)[];
+  chat: ChatMessage[];
   dealer: Seat | null;
   round: number;
   dealIndex: number;

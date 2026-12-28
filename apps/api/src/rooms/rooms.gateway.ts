@@ -67,6 +67,11 @@ export class RoomsGateway implements OnGatewayDisconnect {
     });
   }
 
+  @SubscribeMessage('room:chat')
+  chat(@ConnectedSocket() client: Socket, @MessageBody() body: { text?: string }): void {
+    this.withRoom(client, (room, seat) => this.rooms.chat(room, seat, String(body?.text ?? '')));
+  }
+
   @SubscribeMessage('room:stake')
   stake(@ConnectedSocket() client: Socket, @MessageBody() body: { stake: number }): void {
     this.withRoom(client, (room, seat) => this.rooms.setStake(room, seat, Number(body?.stake)));

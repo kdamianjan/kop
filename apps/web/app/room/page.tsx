@@ -8,6 +8,8 @@ import { Guide } from '@/components/Guide';
 import { Lobby } from '@/components/Lobby';
 import { Scoreboard } from '@/components/Scoreboard';
 import { Table } from '@/components/Table';
+import { Chat } from '@/components/Chat';
+import { Collapsible } from '@/components/Collapsible';
 import { Confetti, DealSummary, HistoryModal } from '@/components/Modals';
 import { isMuted, setMuted, sfx } from '@/lib/sound';
 import type { Seat } from '@/lib/types';
@@ -44,25 +46,34 @@ function Room({ roomId }: { roomId: string }) {
   }, [finished]);
 
   if (!room.name) {
+    const nameOk = nameInput.trim().replace(/\s+/g, ' ').length >= 2;
     return (
       <form
         className="panel join-name"
         onSubmit={(e) => {
           e.preventDefault();
-          room.join(nameInput);
+          if (nameOk) room.join(nameInput);
         }}
       >
         <h2>Jak mamy Cię nazywać?</h2>
-        <p className="muted">Imię zobaczą inni przy stole.</p>
+        <p className="muted">
+          Imię zobaczą inni przy stole. Musi być unikalne przy tym stole, a wpisujesz je za każdym razem.
+        </p>
         <input
           autoFocus
           maxLength={20}
           value={nameInput}
           onChange={(e) => setNameInput(e.target.value)}
-          placeholder="Twoje imię"
+          placeholder="Twoje imię (2–20 znaków)"
           aria-label="Twoje imię"
+          autoComplete="off"
         />
-        <button type="submit" className="btn btn-gold btn-large" disabled={!nameInput.trim()}>
+        {room.error && (
+          <p className="error" role="alert">
+            {room.error}
+          </p>
+        )}
+        <button type="submit" className="btn btn-gold btn-large" disabled={!nameOk}>
           Wchodzę do stołu
         </button>
       </form>
@@ -136,6 +147,9 @@ function Room({ roomId }: { roomId: string }) {
           emotes={room.emotes}
         />
         <BiddingPanel view={view} onBid={room.bid} />
+        <Collapsible title="Czat stołu" hint="tylko na czas ligi" openOnWide>
+          <Chat messages={view.chat} you={view.you} onSend={room.chat} />
+        </Collapsible>
 
         {view.phase === 'between' && view.status === 'playing' && (
           <button type="button" className="btn btn-gold btn-large" onClick={room.next}>
@@ -179,18 +193,20 @@ function Room({ roomId }: { roomId: string }) {
         )}
       </div>
       <div className="room-side">
-        <Scoreboard view={view} onPenalty={room.penalty} />
-        <section className="panel log" aria-label="Historia stołu">
-          <h2>Przebieg</h2>
-          <ol>
-            {view.log.slice(-12).map((line, i) => (
-              <li key={i}>{line}</li>
-            ))}
-          </ol>
-          <Link href="/zasady/" className="small">
-            Zasady i pomoc →
-          </Link>
-        </section>
+        <Collapsible title="Wyniki i przebieg" hint="wynik ligi i historia stołu" openOnWide>
+          <Scoreboard view={view} onPenalty={room.penalty} />
+          <section className="panel log" aria-label="Historia stołu">
+            <h2>Przebieg</h2>
+            <ol>
+              {view.log.slice(-12).map((line, i) => (
+                <li key={i}>{line}</li>
+              ))}
+            </ol>
+            <Link href="/zasady/" className="small">
+              Zasady i pomoc →
+            </Link>
+          </section>
+        </Collapsible>
       </div>
     </div>
   );
